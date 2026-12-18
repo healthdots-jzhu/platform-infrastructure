@@ -109,7 +109,11 @@ such output" error) if this layer hasn't been applied yet — see the
 Run workflow **0.1** to create this repo's own S3 state bucket and DynamoDB
 lock table. Use state key `shared-base-layer/terraform.tfstate` — every
 service's default `shared_state.key` expects exactly this path (see
-`terraform-builder`'s `SharedStateConfig`).
+`terraform-builder`'s `SharedStateConfig`). Name the bucket
+`platform-infrastructure-terraform-state-beta`, or change `shared_state.bucket`
+in the `dotnet-service` template's `terraform-builder.yaml` (and regenerate)
+to match whatever name you use — services read this layer's state from that
+bucket.
 
 ### 2. Set up the GitHub OIDC deploy role (once)
 
