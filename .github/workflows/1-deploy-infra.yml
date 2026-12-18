@@ -1,0 +1,120 @@
+name: Deploy Infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        required: false
+        default: 'staging'
+        type: choice
+        options:
+          - staging
+          - beta
+          - prod
+      postgres_connection_string:
+        description: 'Postgres connection string (optional; only for manual runs to update secret)'
+        required: false
+        default: ''
+      github_models_api_token:
+        description: 'GitHub Models API token (optional; for manual runs)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: ca-central-1
+  ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
+jobs:
+  terraform:
+    name: Terraform plan/apply
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    environment: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.environment || 'staging' }}    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v5.1.1
+        with:
+          role-to-assume: ${{ secrets.CI_AWS_ROLE_ARN }}          aws-region: ${{ env.AWS_REGION }}          audience: sts.amazonaws.com
+
+      - name: Verify or update Secrets Manager secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          POSTGRES_INPUT="${{ github.event.inputs.postgres_connection_string }}"
+          GITHUB_INPUT="${{ github.event.inputs.github_models_api_token }}"
+          SECRET_POSTGRES_NAME="${{ vars.PROJECT_NAME }}-${{ env.ENVIRONMENT }}-postgres-connection"
+          SECRET_GITHUB_NAME="${{ vars.PROJECT_NAME }}-${{ env.ENVIRONMENT }}-github-models-token"
+
+          check_secret_has_version() {
+            COUNT=$(aws secretsmanager list-secret-version-ids --secret-id "$1" --query 'length(Versions)' --output text 2>/dev/null || echo 0)
+            [ "$COUNT" -gt 0 ]
+          }
+          create_or_put_secret() {
+            if aws secretsmanager describe-secret --secret-id "$1" >/dev/null 2>&1; then
+              aws secretsmanager put-secret-value --secret-id "$1" --secret-string "$2"
+            else
+              aws secretsmanager create-secret --name "$1" --secret-string "$2" --description "Created by GitHub Actions" || true
+            fi
+          }
+
+          if [ -n "$POSTGRES_INPUT" ]; then
+            create_or_put_secret "$SECRET_POSTGRES_NAME" "$POSTGRES_INPUT"
+            echo "Stored value for $SECRET_POSTGRES_NAME"
+          elif ! check_secret_has_version "$SECRET_POSTGRES_NAME"; then
+            echo "ERROR: Secret $SECRET_POSTGRES_NAME missing. Provide 'postgres_connection_string' input."
+            exit 1
+          fi
+
+          if [ -n "$GITHUB_INPUT" ]; then
+            create_or_put_secret "$SECRET_GITHUB_NAME" "$GITHUB_INPUT"
+            echo "Stored value for $SECRET_GITHUB_NAME"
+          elif ! check_secret_has_version "$SECRET_GITHUB_NAME"; then
+            echo "ERROR: Secret $SECRET_GITHUB_NAME missing. Provide 'github_models_api_token' input."
+            exit 1
+          fi
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v2
+        with:
+          terraform_version: "1.14.3"
+
+      - name: Terraform init (S3 backend)
+        run: |
+          terraform init -reconfigure \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=${{ vars.TF_STATE_KEY }}" \
+            -backend-config="region=${{ vars.AWS_REGION }}" \
+            -backend-config="dynamodb_table=${{ vars.TF_STATE_DYNAMODB_TABLE }}" \
+            -backend-config="encrypt=true"
+
+      - name: Export GitHub variables to TF_VAR_*
+        run: |
+          echo "TF_VAR_environment=${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
+          echo "TF_VAR_aws_region=${{ vars.AWS_REGION }}" >> $GITHUB_ENV
+          echo "TF_VAR_project_name=${{ vars.PROJECT_NAME }}" >> $GITHUB_ENV
+          echo "TF_VAR_vpc_cidr=${{ vars.VPC_CIDR }}" >> $GITHUB_ENV
+          echo "TF_VAR_public_subnet_cidr=${{ vars.PUBLIC_SUBNET_CIDR }}" >> $GITHUB_ENV
+          echo "TF_VAR_public_2b_cidr=${{ vars.PUBLIC_2B_CIDR }}" >> $GITHUB_ENV
+          echo "TF_VAR_private_subnet_cidr=${{ vars.PRIVATE_SUBNET_CIDR }}" >> $GITHUB_ENV
+          echo "TF_VAR_private_2a_cidr=${{ vars.PRIVATE_2A_CIDR }}" >> $GITHUB_ENV
+          echo "TF_VAR_private_2b_cidr=${{ vars.PRIVATE_2B_CIDR }}" >> $GITHUB_ENV
+          echo "TF_VAR_private_app_2a_cidr=${{ vars.PRIVATE_APP_2A_CIDR }}" >> $GITHUB_ENV
+          echo "TF_VAR_private_app_2b_cidr=${{ vars.PRIVATE_APP_2B_CIDR }}" >> $GITHUB_ENV
+
+      - name: Terraform plan
+        run: terraform plan -out=plan.tfplan
+
+      - name: Upload TF plan to S3
+        run: |
+          aws s3 cp plan.tfplan "s3://${{ vars.TF_STATE_BUCKET }}/terraform-plans/${{ env.ENVIRONMENT }}/plan-${{ github.run_id }}.tfplan" --region "${{ env.AWS_REGION }}"
+
+      - name: Terraform apply
+        run: terraform apply -auto-approve plan.tfplan

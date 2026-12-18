@@ -1,0 +1,45 @@
+variable "aws_region" {
+  type    = string
+  default = "ca-central-1"
+}
+
+variable "aws_account_id" {
+  description = "AWS account ID where the role will be created"
+  type        = string
+}
+
+variable "github_owner" {
+  description = "GitHub owner/org for OIDC subject condition"
+  type        = string
+}
+
+variable "github_repository" {
+  description = "GitHub repository name for OIDC subject condition"
+  type        = string
+}
+
+variable "role_name" {
+  type    = string
+  default = ""
+}
+
+variable "tf_state_bucket" {
+  type = string
+}
+
+variable "tf_state_dynamodb_table" {
+  type = string
+}
+
+
+variable "project_name" {
+  description = "Project prefix used for scoping iam:PassRole resources"
+  type        = string
+  default     = ""
+}
+
+variable "existing_oidc_provider_arn" {
+  description = "ARN of a pre-created OIDC provider for GitHub Actions. Leave empty to look it up by its well-known URL (https://token.actions.githubusercontent.com) — works once any project in the account has created it, including the shared_base_layer topology."
+  type        = string
+  default     = ""
+}

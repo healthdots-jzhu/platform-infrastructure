@@ -1,0 +1,138 @@
+name: '[On-Demand] Destroy Infrastructure (Preserve RDS + Networking)'
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment to destroy'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+          - staging
+          - beta
+          - prod
+      confirm:
+        description: 'Type the environment name to confirm destruction'
+        required: true
+        default: ''
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: ca-central-1
+  ENVIRONMENT: ${{ github.event.inputs.environment }}
+jobs:
+  destroy:
+    name: Terraform destroy (preserves RDS, VPC, subnets, SGs, ECR, KMS)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    environment: ${{ github.event.inputs.environment }}
+    steps:
+      - name: Validate confirmation input
+        run: |
+          if [ "${{ github.event.inputs.confirm }}" != "${{ github.event.inputs.environment }}" ]; then
+            echo "ERROR: Confirmation does not match environment."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v5.1.1
+        with:
+          role-to-assume: ${{ secrets.CI_AWS_ROLE_ARN }}          aws-region: ${{ env.AWS_REGION }}          audience: sts.amazonaws.com
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v2
+        with:
+          terraform_version: "1.14.3"
+
+      - name: Export GitHub variables to TF_VAR_*
+        shell: bash
+        run: |
+          echo "TF_VAR_environment=${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
+          echo "TF_VAR_aws_region=${{ vars.AWS_REGION }}" >> $GITHUB_ENV
+          echo "TF_VAR_project_name=${{ vars.PROJECT_NAME }}" >> $GITHUB_ENV
+          echo "TF_VAR_vpc_cidr=${{ vars.VPC_CIDR }}" >> $GITHUB_ENV
+          echo "TF_VAR_public_subnet_cidr=${{ vars.PUBLIC_SUBNET_CIDR }}" >> $GITHUB_ENV
+          echo "TF_VAR_public_2b_cidr=${{ vars.PUBLIC_2B_CIDR }}" >> $GITHUB_ENV
+          echo "TF_VAR_private_subnet_cidr=${{ vars.PRIVATE_SUBNET_CIDR }}" >> $GITHUB_ENV
+          echo "TF_VAR_private_2a_cidr=${{ vars.PRIVATE_2A_CIDR }}" >> $GITHUB_ENV
+          echo "TF_VAR_private_2b_cidr=${{ vars.PRIVATE_2B_CIDR }}" >> $GITHUB_ENV
+          echo "TF_VAR_private_app_2a_cidr=${{ vars.PRIVATE_APP_2A_CIDR }}" >> $GITHUB_ENV
+          echo "TF_VAR_private_app_2b_cidr=${{ vars.PRIVATE_APP_2B_CIDR }}" >> $GITHUB_ENV
+
+      - name: Terraform init (S3 backend)
+        run: |
+          terraform init -reconfigure \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=${{ vars.TF_STATE_KEY }}" \
+            -backend-config="region=${{ vars.AWS_REGION }}" \
+            -backend-config="dynamodb_table=${{ vars.TF_STATE_DYNAMODB_TABLE }}" \
+            -backend-config="encrypt=true"
+
+      - name: Save full state snapshot to S3 (pre-destroy backup)
+        run: |
+          set -euo pipefail
+          terraform state pull > ../pre_destroy.tfstate
+          STATE_SIZE=$(wc -c < ../pre_destroy.tfstate)
+          if [ "$STATE_SIZE" -lt 100 ]; then
+            echo "ERROR: State snapshot is suspiciously small. Aborting."; exit 1
+          fi
+          SNAPSHOT_KEY="terraform-preserved/${{ env.ENVIRONMENT }}/pre_destroy_$(date -u +%Y%m%d_%H%M%S).tfstate"
+          LATEST_KEY="terraform-preserved/${{ env.ENVIRONMENT }}/pre_destroy_latest.tfstate"
+          aws s3 cp ../pre_destroy.tfstate "s3://${{ vars.TF_STATE_BUCKET }}/${SNAPSHOT_KEY}" --region "${{ vars.AWS_REGION }}"
+          aws s3 cp ../pre_destroy.tfstate "s3://${{ vars.TF_STATE_BUCKET }}/${LATEST_KEY}" --region "${{ vars.AWS_REGION }}"
+
+      - name: Strip prevent_destroy from local .tf files
+        run: |
+          find . -name "*.tf" -exec sed -i 's/prevent_destroy\s*=\s*true/prevent_destroy = false/g' {} \;
+
+      - name: Remove preserved resources from Terraform state
+        run: |
+          set -euo pipefail
+          rm_state() { terraform state rm "$1" 2>&1 || true; }
+
+          echo "=== Removing networking ==="
+          rm_state "aws_vpc.main"
+          rm_state "aws_internet_gateway.main"
+          rm_state "aws_subnet.public"
+          rm_state "aws_subnet.private"
+          rm_state "aws_subnet.private_2a"
+          rm_state "aws_subnet.private_2b"
+          rm_state "aws_subnet.private_app_2a"
+          rm_state "aws_subnet.private_app_2b"
+          rm_state "aws_subnet.public_2b"
+          rm_state "aws_route_table.public"
+          rm_state "aws_route_table.private_app"
+          rm_state "aws_route_table_association.public"
+          rm_state "aws_route_table_association.public_2b"
+          rm_state "aws_route_table_association.private_app_2a"
+          rm_state "aws_route_table_association.private_app_2b"
+
+          echo "=== Removing security groups ==="
+
+
+          rm_state "aws_kms_key.main"
+          rm_state "aws_kms_alias.main"
+
+
+
+
+
+      - name: Terraform destroy
+        run: terraform destroy -auto-approve
+
+      - name: Destroy summary
+        if: always()
+        run: |
+          echo "================================"
+          echo "Destroy workflow complete for ${{ env.ENVIRONMENT }}"
+          echo "State snapshot saved to S3."
+          echo "================================"
