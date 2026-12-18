@@ -31,15 +31,22 @@ one-off tag), not for a change that every future shared layer should also get.
 
 Every service generated from
 `healthdots-jzhu/group-member-enrollment`'s `backstage-templates/dotnet-service`
-template — currently `customer-sponsor-service`, `policy-rating-service`,
-`enrollment-service`, plus any future one — points its own Terraform at this
-repo's state via `terraform_remote_state` and reads `vpc_id`,
+template points its own Terraform at this repo's state via `terraform_remote_state` and reads `vpc_id`,
 `aurora_cluster_endpoint`, `kms_key_arn`, `oidc_provider_arn`,
 `aurora_security_group_id`, `shared_bucket_name` (see README's Outputs
 table). **This layer must be applied before any service's Terraform will
 plan successfully** — a service's `data.terraform_remote_state.shared` lookup
 fails fast, with a clear error, if this repo's state doesn't exist yet at the
-configured bucket/key.
+configured bucket/key. No such service exists yet: the three services in
+`group-member-enrollment` (`customer-sponsor-service`, `policy-rating-service`,
+`enrollment-service`) predate the template and have no Terraform of their own.
+
+All environments a service deploys (`staging`/`beta`/`prod` in the template's
+config) read this one shared layer, and a service's `service_db_name` is the
+same in every environment — so as things stand, every environment of a
+service would share one Aurora database and one app role. Settle per-environment
+isolation (separate shared layers, or per-environment database names) before
+deploying a service to more than one environment.
 
 ## Conventions carried over from the service repos
 

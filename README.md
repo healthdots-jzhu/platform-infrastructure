@@ -47,16 +47,20 @@ for *what's actually deployed*.
 
 Every service generated from the
 [`dotnet-service` Backstage template](https://github.com/healthdots-jzhu/group-member-enrollment/tree/main/backstage-templates/dotnet-service)
-(the three existing services —
-[customer-sponsor-service](https://github.com/healthdots-jzhu/group-member-enrollment/tree/main/services/customer-sponsor-service),
-[policy-rating-service](https://github.com/healthdots-jzhu/group-member-enrollment/tree/main/services/policy-rating-service),
-[enrollment-service](https://github.com/healthdots-jzhu/group-member-enrollment/tree/main/services/enrollment-service)
-— plus any future one) points its own `terraform/` at this repo's state via a
+points its own `terraform/` at this repo's state via a
 `terraform_remote_state` data source, reading `vpc_id`, `aurora_cluster_endpoint`,
 `kms_key_arn`, `oidc_provider_arn`, and the rest of the [Outputs](#outputs)
 below. **If you're picking up one of those service repos and wondering where
 its VPC or database cluster is defined: it's here, not there.** Clone this
 repo too before you touch a service's `terraform/` folder.
+
+No service has been generated from that template yet. The three existing
+services in `group-member-enrollment`
+([customer-sponsor-service](https://github.com/healthdots-jzhu/group-member-enrollment/tree/main/services/customer-sponsor-service),
+[policy-rating-service](https://github.com/healthdots-jzhu/group-member-enrollment/tree/main/services/policy-rating-service),
+[enrollment-service](https://github.com/healthdots-jzhu/group-member-enrollment/tree/main/services/enrollment-service))
+predate it and have no Terraform of their own yet, so they don't read this
+repo's state today.
 
 ## Apply order
 
