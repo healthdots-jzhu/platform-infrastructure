@@ -41,12 +41,10 @@ configured bucket/key. No such service exists yet: the three services in
 `group-member-enrollment` (`customer-sponsor-service`, `policy-rating-service`,
 `enrollment-service`) predate the template and have no Terraform of their own.
 
-All environments a service deploys (`staging`/`beta`/`prod` in the template's
-config) read this one shared layer, and a service's `service_db_name` is the
-same in every environment — so as things stand, every environment of a
-service would share one Aurora database and one app role. Settle per-environment
-isolation (separate shared layers, or per-environment database names) before
-deploying a service to more than one environment.
+All environments a service deploys read this one shared layer. Each
+environment gets its own database and login on the shared cluster
+(`<service_db_name>_<env>`), created by the service's own
+`1.1-bootstrap-service-db` workflow.
 
 ## Conventions carried over from the service repos
 
@@ -58,9 +56,11 @@ in mind).
 
 ## Known gaps (see README for detail)
 
-- No Terraform-driven `CREATE DATABASE`/`CREATE ROLE` against the shared
-  Aurora cluster yet — GitHub-hosted runners have no path into the private
-  subnets. Each service's application-level migration step does this today.
+- Terraform here doesn't `CREATE DATABASE`/`CREATE ROLE` on the shared
+  cluster (GitHub-hosted runners have no path into the private subnets).
+  Each service does it for itself with a one-off ECS task, started by its
+  `1.1-bootstrap-service-db` workflow, using this layer's
+  `aurora_master_secret_arn` output.
 - Single environment only — no per-environment folder split yet.
 
 ## Agent guardrails

@@ -87,15 +87,14 @@ such output" error) if this layer hasn't been applied yet — see the
 
 ## Known gaps
 
-- **Per-service database bootstrap isn't automated.** This layer creates the
-  Aurora cluster and each service's own generated credentials (see the
-  service's `service_db.tf`), but `CREATE DATABASE`/`CREATE ROLE` isn't run by
-  Terraform — the cluster is in private subnets, and this account's CI
-  currently uses GitHub-hosted runners, which have no path to it. The
-  application's own startup/migration step (which runs inside the VPC, as an
-  ECS task) does that bootstrap today, using the master secret above. A
-  follow-up — either a one-time ECS task or a self-hosted runner with VPC
-  access — would let Terraform do this directly; not built yet.
+- **Per-service database bootstrap runs from each service, not here.** This
+  layer creates the Aurora cluster; Terraform doesn't run `CREATE
+  DATABASE`/`CREATE ROLE` (the cluster is in private subnets and CI uses
+  GitHub-hosted runners, which have no path to it). Each service generated
+  from the `dotnet-service` template does it itself: a one-off ECS task,
+  started by its `1.1-bootstrap-service-db` workflow, runs psql inside the
+  VPC with the master secret above and creates that environment's login and
+  database (`<service_db_name>_<env>`).
 - **No multi-account/multi-environment split yet.** This repo currently
   models one environment. If `staging`/`prod` need separate accounts or
   separate VPCs later, the move is a folder-per-environment layout calling
