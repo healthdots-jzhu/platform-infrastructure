@@ -56,7 +56,7 @@ repo too before you touch a service's `terraform/` folder.
 
 No service has been generated from that template yet. The three existing
 services in `group-member-enrollment`
-([customer-sponsor-service](https://github.com/healthdots-jzhu/group-member-enrollment/tree/main/services/customer-sponsor-service),
+([group-service](https://github.com/healthdots-jzhu/group-member-enrollment/tree/main/services/group-service),
 [policy-rating-service](https://github.com/healthdots-jzhu/group-member-enrollment/tree/main/services/policy-rating-service),
 [enrollment-service](https://github.com/healthdots-jzhu/group-member-enrollment/tree/main/services/enrollment-service))
 predate it and have no Terraform of their own yet, so they don't read this

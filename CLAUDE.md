@@ -38,7 +38,7 @@ table). **This layer must be applied before any service's Terraform will
 plan successfully** — a service's `data.terraform_remote_state.shared` lookup
 fails fast, with a clear error, if this repo's state doesn't exist yet at the
 configured bucket/key. No such service exists yet: the three services in
-`group-member-enrollment` (`customer-sponsor-service`, `policy-rating-service`,
+`group-member-enrollment` (`group-service`, `policy-rating-service`,
 `enrollment-service`) predate the template and have no Terraform of their own.
 
 All environments a service deploys read this one shared layer. Each
