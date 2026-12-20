@@ -84,6 +84,7 @@ such output" error) if this layer hasn't been applied yet — see the
 | `kms_key_arn` | encrypting each service's own secrets |
 | `oidc_provider_arn` | each service's `ci_aws_oidc` deploy role trust policy |
 | `shared_bucket_name` | any service that needs object storage, under its own prefix |
+| `event_bus_name`, `event_bus_arn` | the shared EventBridge bus (`healthdots-platform`): services publish to it, and each consuming service creates its own SQS queue and rule on it (terraform-builder's `events:` setting) |
 
 ## Known gaps
 

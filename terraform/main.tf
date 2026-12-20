@@ -176,6 +176,18 @@ locals {
 # ═══════════════════════════════════════════════════════════════════════
 # Shared S3 bucket (prefix-per-service, not a bucket-per-service)
 # ═══════════════════════════════════════════════════════════════════════
+# ═══════════════════════════════════════════════════════════════════════
+# Shared EventBridge bus — every service publishes here; each consuming
+# service creates its own queue and rule on it (service_on_shared_layer).
+# ═══════════════════════════════════════════════════════════════════════
+resource "aws_cloudwatch_event_bus" "shared" {
+  name = "healthdots-platform"
+
+  tags = { Name = "healthdots-platform" }
+
+  lifecycle { prevent_destroy = true }
+}
+
 resource "aws_s3_bucket" "shared" {
   bucket = var.shared_bucket_name != "" ? var.shared_bucket_name : "${var.project_name}-shared"
 

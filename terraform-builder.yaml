@@ -68,6 +68,9 @@ aurora:
   deletion_protection: true
 shared_layer:
   shared_bucket_name: ''
+  # The account's EventBridge bus; services subscribe to it with their own
+  # queues (libs/messaging in group-member-enrollment).
+  event_bus_name: healthdots-platform
 shared_state:
   bucket: ''
   key: shared-base-layer/terraform.tfstate

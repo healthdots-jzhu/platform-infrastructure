@@ -43,6 +43,14 @@ output "aurora_security_group_id" {
   value = local.aurora_security_group_id
 }
 
+output "event_bus_name" {
+  value = aws_cloudwatch_event_bus.shared.name
+}
+
+output "event_bus_arn" {
+  value = aws_cloudwatch_event_bus.shared.arn
+}
+
 
 
 

@@ -33,7 +33,7 @@ Every service generated from
 `healthdots-jzhu/group-member-enrollment`'s `backstage-templates/dotnet-service`
 template points its own Terraform at this repo's state via `terraform_remote_state` and reads `vpc_id`,
 `aurora_cluster_endpoint`, `kms_key_arn`, `oidc_provider_arn`,
-`aurora_security_group_id`, `shared_bucket_name` (see README's Outputs
+`aurora_security_group_id`, `shared_bucket_name`, `event_bus_name`/`event_bus_arn` (see README's Outputs
 table). **This layer must be applied before any service's Terraform will
 plan successfully** — a service's `data.terraform_remote_state.shared` lookup
 fails fast, with a clear error, if this repo's state doesn't exist yet at the
